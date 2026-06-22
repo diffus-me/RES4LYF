@@ -1,9 +1,9 @@
-
 import folder_paths
 
 import os
 import random
 
+import execution_context
 
 class SetImageSize:
     @classmethod
@@ -125,13 +125,16 @@ class TextBox3:
 
 class TextLoadFile:
     @classmethod
-    def INPUT_TYPES(cls):
-        input_dir = folder_paths.get_input_directory()
+    def INPUT_TYPES(cls, exec_context: execution_context.ExecutionContext):
+        input_dir = folder_paths.get_input_directory(user_hash=exec_context.user_hash)
         files = [f for f in os.listdir(input_dir)
                 if os.path.isfile(os.path.join(input_dir, f)) and f.lower().endswith('.txt')]
         return {
             "required": {
                 "text_file": (sorted(files), {"text_upload": True})
+            },
+            "hidden": {
+                "exec_context": "EXECUTION_CONTEXT",
             }
         }
         
@@ -141,8 +144,8 @@ class TextLoadFile:
     FUNCTION = "main"
     CATEGORY = "RES4LYF/text"
 
-    def main(self, text_file):
-        input_dir = folder_paths.get_input_directory()
+    def main(self, text_file, exec_context: execution_context.ExecutionContext):
+        input_dir = folder_paths.get_input_directory(user_hash=exec_context.user_hash)
         text_file_path = os.path.join(input_dir, text_file) 
         if not os.path.exists(text_file_path):
             print(f"Error: The file `{text_file_path}` cannot be found.")

@@ -15,6 +15,8 @@ from PIL import Image, ImageFilter, ImageEnhance
 
 import comfy
 
+import execution_context
+
 # tensor -> PIL
 def tensor2pil(image):
     return Image.fromarray(np.clip(255. * image.cpu().numpy().squeeze(), 0, 255).astype(np.uint8))
@@ -1347,11 +1349,13 @@ import folder_paths
 
 class MaskSketch:
     @classmethod
-    def INPUT_TYPES(s):
-        input_dir = folder_paths.get_input_directory()
+    def INPUT_TYPES(s, exec_context: execution_context.ExecutionContext):
+        input_dir = folder_paths.get_input_directory(user_hash=exec_context.user_hash)
         files = [f for f in os.listdir(input_dir) if os.path.isfile(os.path.join(input_dir, f))]
         return {"required":
                     {"image": (sorted(files), {"image_upload": True})},
+                "hidden":
+                    {"exec_context": "EXECUTION_CONTEXT"},
                 }
 
     CATEGORY = "image"
@@ -1359,7 +1363,7 @@ class MaskSketch:
     RETURN_TYPES = ("IMAGE", "MASK")
     FUNCTION = "load_image"
     
-    def load_image(self, image):
+    def load_image(self, image, exec_context: execution_context.ExecutionContext):
         width, height = 512, 512  # or whatever size you prefer
 
         # White image: RGB values all set to 1.0
@@ -1370,8 +1374,8 @@ class MaskSketch:
 
         return (white_image, white_mask)
         
-    def load_image_orig(self, image):
-        image_path = folder_paths.get_annotated_filepath(image)
+    def load_image_orig(self, image, exec_context: execution_context.ExecutionContext):
+        image_path = folder_paths.get_annotated_filepath(image, user_hash=exec_context.user_hash)
 
         img = node_helpers.pillow(Image.open, image_path)
 
@@ -1415,16 +1419,16 @@ class MaskSketch:
         return (output_image, output_mask)
 
     @classmethod
-    def IS_CHANGED(s, image):
-        image_path = folder_paths.get_annotated_filepath(image)
+    def IS_CHANGED(s, image, exec_context: execution_context.ExecutionContext):
+        image_path = folder_paths.get_annotated_filepath(image, user_hash=exec_context.user_hash)
         m = hashlib.sha256()
         with open(image_path, 'rb') as f:
             m.update(f.read())
         return m.digest().hex()
 
     @classmethod
-    def VALIDATE_INPUTS(s, image):
-        if not folder_paths.exists_annotated_filepath(image):
+    def VALIDATE_INPUTS(s, image, exec_context: execution_context.ExecutionContext):
+        if not folder_paths.exists_annotated_filepath(image, user_hash=exec_context.user_hash):
             return "Invalid image file: {}".format(image)
 
         return True

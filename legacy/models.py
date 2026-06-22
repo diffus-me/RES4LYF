@@ -26,6 +26,7 @@ from comfy.ldm.flux.layers import SingleStreamBlock, DoubleStreamBlock
 from .helper import get_orthogonal, get_cosine_similarity
 from ..res4lyf import RESplain
 
+import execution_context
 
 class ReFluxPatcher:
     @classmethod
@@ -341,13 +342,13 @@ class ModelSamplingAdvancedResolution:
     
 class UNetSave:
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
+        pass
 
     @classmethod
     def INPUT_TYPES(s):
         return {"required": { "model": ("MODEL",),
                               "filename_prefix": ("STRING", {"default": "models/ComfyUI"}),},
-                "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},}
+                "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "exec_context": "EXECUTION_CONTEXT"},}
     RETURN_TYPES = ()
     FUNCTION = "save"
     OUTPUT_NODE = True
@@ -355,12 +356,13 @@ class UNetSave:
     CATEGORY = "RES4LYF/model_merging"
     DESCRIPTION = "Save a .safetensors containing only the model data."
 
-    def save(self, model, filename_prefix, prompt=None, extra_pnginfo=None):
-        save_checkpoint(model, clip=None, vae=None, filename_prefix=filename_prefix, output_dir=self.output_dir, prompt=prompt, extra_pnginfo=extra_pnginfo)
+    def save(self, model, filename_prefix, prompt=None, extra_pnginfo=None, exec_context: execution_context.ExecutionContext=None):
+        output_dir = folder_paths.get_output_directory(user_hash=exec_context.user_hash)
+        save_checkpoint(model, clip=None, vae=None, filename_prefix=filename_prefix, output_dir=output_dir, prompt=prompt, extra_pnginfo=extra_pnginfo, exec_context=exec_context)
         return {}
 
 
-def save_checkpoint(model, clip=None, vae=None, clip_vision=None, filename_prefix=None, output_dir=None, prompt=None, extra_pnginfo=None):
+def save_checkpoint(model, clip=None, vae=None, clip_vision=None, filename_prefix=None, output_dir=None, prompt=None, extra_pnginfo=None, exec_context: execution_context.ExecutionContext=None):
     full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(filename_prefix, output_dir)
     prompt_info = ""
     if prompt is not None:

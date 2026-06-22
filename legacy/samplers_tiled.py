@@ -27,6 +27,8 @@ import folder_paths
 from . import tiling
 from .noise_classes import *
 
+import execution_context
+
 def initialize_or_scale(tensor, value, steps):
     if tensor is None:
         return torch.full((steps,), value)
@@ -208,6 +210,7 @@ def sample_common(model, x, noise, noise_mask, noise_seed, tile_width, tile_heig
                   preview=False, sampler=None, sigmas=None,
                   clip_name=None, strength=1.0, noise_augment=1.0, image_cv=None, max_tile_batch_size=3,
                   guide=None, guide_type='residual', guide_weight=1.0, guide_weights=None,
+                  exec_context: execution_context.ExecutionContext=None,
                   ):
 
     device = comfy.model_management.get_torch_device()
@@ -270,7 +273,7 @@ def sample_common(model, x, noise, noise_mask, noise_seed, tile_width, tile_heig
         
     
     if image_cv is not None: #CLIP VISION LOAD
-        clip_path = folder_paths.get_full_path("clip_vision", clip_name)
+        clip_path = folder_paths.get_full_path(exec_context, "clip_vision", clip_name)
         clip_vision = comfy.clip_vision.load(clip_path)
         
 
@@ -487,7 +490,7 @@ def sample_common(model, x, noise, noise_mask, noise_seed, tile_width, tile_heig
 
 class UltraSharkSampler_Tiled: #this is for use with https://github.com/ClownsharkBatwing/UltraCascade
     @classmethod
-    def INPUT_TYPES(s):
+    def INPUT_TYPES(s, exec_context: execution_context.ExecutionContext):
         return {"required":
                     {
                     "add_noise": ("BOOLEAN", {"default": True}),
@@ -512,7 +515,7 @@ class UltraSharkSampler_Tiled: #this is for use with https://github.com/Clownsha
                     "sigmas": ("SIGMAS",),
                     "latent_image": ("LATENT", ),
                     
-                    "clip_name":            (folder_paths.get_filename_list("clip_vision"), {'default': "clip-vit-large-patch14.safetensors"}),
+                    "clip_name":            (folder_paths.get_filename_list(exec_context, "clip_vision"), {'default': "clip-vit-large-patch14.safetensors"}),
                     "strength":           ("FLOAT", {"default": 1.0, "min": -10.0, "max": 10.0, "step": 0.01}),
                     "noise_augment":      ("FLOAT", {"default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}),
 
@@ -524,6 +527,9 @@ class UltraSharkSampler_Tiled: #this is for use with https://github.com/Clownsha
                         "image_cv": ("IMAGE",),
 
                     },
+                    "hidden": {
+                        "exec_context": "EXECUTION_CONTEXT",
+                    }
                     
                     }
 
@@ -536,7 +542,7 @@ class UltraSharkSampler_Tiled: #this is for use with https://github.com/Clownsha
 
     def sample(self, model, noise_seed, add_noise, noise_is_latent, noise_type, alpha, k, tile_width, tile_height, tiling_strategy, cfg, positive, negative, latent_image, latent_noise=None, sampler=None, sigmas=None, guide=None,
                clip_name=None, strength=1.0, noise_augment=1.0, image_cv=None, max_tile_batch_size=3,
-               guide_type='residual', guide_weight=1.0, guide_weights=None,
+               guide_type='residual', guide_weight=1.0, guide_weights=None, exec_context: execution_context.ExecutionContext=None
                ):
         
         x = latent_image["samples"].clone()
@@ -562,6 +568,7 @@ class UltraSharkSampler_Tiled: #this is for use with https://github.com/Clownsha
                              preview=True, sampler=sampler, sigmas=sigmas,
                              clip_name=clip_name, strength=strength, noise_augment=noise_augment, image_cv=image_cv, max_tile_batch_size=max_tile_batch_size,
                              guide=guide, guide_type=guide_type, guide_weight=guide_weight, guide_weights=guide_weights,
+                             exec_context=exec_context,
                              )
         return (latent_out,)
 

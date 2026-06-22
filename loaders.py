@@ -10,6 +10,9 @@ import comfy.clip_vision
 import comfy.supported_models
 from comfy.utils import load_torch_file
 
+import execution_context
+
+
 # Documentation: Self-documenting code
 # Instructions for use: Obvious
 # Expected results: Fork desync
@@ -19,9 +22,9 @@ clip_types = ["stable_diffusion", "stable_cascade", "sd3", "stable_audio", "huny
 
 class BaseModelLoader:
     @staticmethod
-    def load_taesd(name):
+    def load_taesd(name, exec_context: execution_context.ExecutionContext):
         sd = {}
-        approx_vaes = folder_paths.get_filename_list("vae_approx")
+        approx_vaes = folder_paths.get_filename_list(exec_context, "vae_approx")
 
         encoder = next(filter(lambda a: a.startswith(f"{name}_encoder."), approx_vaes))
         decoder = next(filter(lambda a: a.startswith(f"{name}_decoder."), approx_vaes))
@@ -98,9 +101,9 @@ class BaseModelLoader:
         return default_clip_type.upper()
 
     @staticmethod
-    def get_model_files():
-        return [f for f in folder_paths.get_filename_list("checkpoints") + 
-                folder_paths.get_filename_list("diffusion_models") 
+    def get_model_files(exec_context: execution_context.ExecutionContext):
+        return [f for f in folder_paths.get_filename_list(exec_context, "checkpoints") +
+                folder_paths.get_filename_list(exec_context, "diffusion_models")
                 if f.endswith((".ckpt", ".safetensors", ".sft", ".pt"))]
 
     @staticmethod
@@ -108,13 +111,13 @@ class BaseModelLoader:
         return ["default", "fp8_e4m3fn", "fp8_e4m3fn_fast", "fp8_e5m2"]
 
     @staticmethod
-    def get_clip_options():
-        return [".use_ckpt_clip"] + folder_paths.get_filename_list("text_encoders")
+    def get_clip_options(exec_context: execution_context.ExecutionContext):
+        return [".use_ckpt_clip"] + folder_paths.get_filename_list(exec_context, "text_encoders")
 
     @staticmethod
-    def vae_list():
-        vaes = folder_paths.get_filename_list("vae")
-        approx_vaes = folder_paths.get_filename_list("vae_approx")
+    def vae_list(exec_context: execution_context.ExecutionContext):
+        vaes = folder_paths.get_filename_list(exec_context, "vae")
+        approx_vaes = folder_paths.get_filename_list(exec_context, "vae_approx")
         sdxl_taesd_enc = False
         sdxl_taesd_dec = False
         sd1_taesd_enc = False
@@ -163,9 +166,9 @@ class BaseModelLoader:
             model_options["dtype"] = torch.float8_e5m2
         return model_options
 
-    def load_checkpoint(self, model_name, output_vae, output_clip, model_options):
+    def load_checkpoint(self, model_name, output_vae, output_clip, model_options, exec_context: execution_context.ExecutionContext):
         try:
-            ckpt_path = folder_paths.get_full_path_or_raise("checkpoints", model_name)
+            ckpt_path = folder_paths.get_full_path_or_raise(exec_context, "checkpoints", model_name)
             
             out = None
             try:
@@ -173,7 +176,7 @@ class BaseModelLoader:
                     ckpt_path, 
                     output_vae=output_vae,
                     output_clip=output_clip,
-                    embedding_directory=folder_paths.get_folder_paths("embeddings"),
+                    embedding_directory=folder_paths.get_folder_paths(exec_context, "embeddings"),
                     model_options=model_options
                 )
             except RuntimeError as e:
@@ -193,25 +196,25 @@ class BaseModelLoader:
             return out
             
         except FileNotFoundError:
-            ckpt_path = folder_paths.get_full_path_or_raise("diffusion_models", model_name)
+            ckpt_path = folder_paths.get_full_path_or_raise(exec_context, "diffusion_models", model_name)
 
             model = comfy.sd.load_diffusion_model(ckpt_path, model_options=model_options)
             return (model, )
 
 
 
-    def load_vae(self, vae_name, ckpt_out):
+    def load_vae(self, vae_name, ckpt_out, exec_context: execution_context.ExecutionContext):
         if vae_name == ".use_ckpt_vae":
             if ckpt_out[2] is None:
                 raise ValueError("Model does not have a VAE")
             return ckpt_out[2]
         elif vae_name in ["taesd", "taesdxl", "taesd3", "taef1"]:
-            sd = self.load_taesd(vae_name)
+            sd = self.load_taesd(vae_name, exec_context)
             return comfy.sd.VAE(sd=sd)
         elif vae_name == ".none":
             return None
         else:
-            vae_path = folder_paths.get_full_path_or_raise("vae", vae_name)
+            vae_path = folder_paths.get_full_path_or_raise(exec_context, "vae", vae_name)
             sd = comfy.utils.load_torch_file(vae_path)
             return comfy.sd.VAE(sd=sd)
 
@@ -223,15 +226,17 @@ def load_clipvision(ckpt_path):
     
 class FluxLoader(BaseModelLoader):
     @classmethod
-    def INPUT_TYPES(s):
+    def INPUT_TYPES(s, exec_context: execution_context.ExecutionContext):
         return {"required": {
-            "model_name":       (s.get_model_files(),),
+            "model_name":       (s.get_model_files(exec_context),),
             "weight_dtype":     (s.get_weight_options(),),
-            "clip_name1":       (s.get_clip_options(),),
-            "clip_name2_opt":   ([".none"]         + folder_paths.get_filename_list("text_encoders"),),
-            "vae_name":         ([".use_ckpt_vae"] + s.vae_list(),),
-            "clip_vision_name": ([".none"]         + folder_paths.get_filename_list("clip_vision"),),
-            "style_model_name": ([".none"]         + folder_paths.get_filename_list("style_models"),),
+            "clip_name1":       (s.get_clip_options(exec_context),),
+            "clip_name2_opt":   ([".none"]         + folder_paths.get_filename_list(exec_context, "text_encoders"),),
+            "vae_name":         ([".use_ckpt_vae"] + s.vae_list(exec_context),),
+            "clip_vision_name": ([".none"]         + folder_paths.get_filename_list(exec_context, "clip_vision"),),
+            "style_model_name": ([".none"]         + folder_paths.get_filename_list(exec_context, "style_models"),),
+        },"hidden": {
+            "exec_context": "EXECUTION_CONTEXT",
         }}
 
     RETURN_TYPES = ("MODEL", "CLIP", "VAE", "CLIP_VISION", "STYLE_MODEL")
@@ -239,7 +244,7 @@ class FluxLoader(BaseModelLoader):
     FUNCTION = "main"
     CATEGORY = "RES4LYF/loaders"
 
-    def main(self, model_name, weight_dtype, clip_name1, clip_name2_opt, vae_name, clip_vision_name, style_model_name):
+    def main(self, model_name, weight_dtype, clip_name1, clip_name2_opt, vae_name, clip_vision_name, style_model_name, exec_context: execution_context.ExecutionContext):
         model_options = self.process_weight_dtype(weight_dtype)
         
         torch.manual_seed(42)
@@ -250,40 +255,42 @@ class FluxLoader(BaseModelLoader):
         
         output_vae = vae_name == ".use_ckpt_vae"
         output_clip = clip_name1 == ".use_ckpt_clip"
-        ckpt_out = self.load_checkpoint(model_name, output_vae, output_clip, model_options)
+        ckpt_out = self.load_checkpoint(model_name, output_vae, output_clip, model_options, exec_context=exec_context)
 
         if clip_name1 == ".use_ckpt_clip":
             if ckpt_out[1] is None:
                 raise ValueError("Model does not have a clip")
             clip = ckpt_out[1]
         else:
-            clip_paths = [folder_paths.get_full_path_or_raise("text_encoders", clip_name1)]
+            clip_paths = [folder_paths.get_full_path_or_raise(exec_context, "text_encoders", clip_name1)]
             if clip_name2_opt != ".none":
-                clip_paths.append(folder_paths.get_full_path_or_raise("text_encoders", clip_name2_opt))
+                clip_paths.append(folder_paths.get_full_path_or_raise(exec_context, "text_encoders", clip_name2_opt))
             clip = comfy.sd.load_clip(clip_paths, 
-                                    embedding_directory=folder_paths.get_folder_paths("embeddings"),
+                                    embedding_directory=folder_paths.get_folder_paths(exec_context, "embeddings"),
                                     clip_type=comfy.sd.CLIPType.FLUX)
 
         clip_vision = None if clip_vision_name == ".none" else \
-            load_clipvision(folder_paths.get_full_path_or_raise("clip_vision", clip_vision_name))
+            load_clipvision(folder_paths.get_full_path_or_raise(exec_context, "clip_vision", clip_vision_name))
 
         style_model = None if style_model_name == ".none" else \
-            comfy.sd.load_style_model(folder_paths.get_full_path_or_raise("style_models", style_model_name))
+            comfy.sd.load_style_model(folder_paths.get_full_path_or_raise(exec_context, "style_models", style_model_name))
             
-        vae = self.load_vae(vae_name, ckpt_out)
+        vae = self.load_vae(vae_name, ckpt_out, exec_context=exec_context)
         
         return (ckpt_out[0], clip, vae, clip_vision, style_model)
 
 class SD35Loader(BaseModelLoader):
     @classmethod
-    def INPUT_TYPES(s):
+    def INPUT_TYPES(s, exec_context: execution_context.ExecutionContext):
         return {"required": {
-            "model_name": (s.get_model_files(),),
+            "model_name": (s.get_model_files(exec_context=exec_context),),
             "weight_dtype": (s.get_weight_options(),),
-            "clip_name1": (s.get_clip_options(),),
-            "clip_name2_opt": ([".none"] + folder_paths.get_filename_list("text_encoders"),),
-            "clip_name3_opt": ([".none"] + folder_paths.get_filename_list("text_encoders"),),
-            "vae_name": ([".use_ckpt_vae"] + folder_paths.get_filename_list("vae") + ["taesd", "taesdxl", "taesd3", "taef1"],),
+            "clip_name1": (s.get_clip_options(exec_context),),
+            "clip_name2_opt": ([".none"] + folder_paths.get_filename_list(exec_context, "text_encoders"),),
+            "clip_name3_opt": ([".none"] + folder_paths.get_filename_list(exec_context, "text_encoders"),),
+            "vae_name": ([".use_ckpt_vae"] + folder_paths.get_filename_list(exec_context, "vae") + ["taesd", "taesdxl", "taesd3", "taef1"],),
+        }, "hidden": {
+            "exec_context": "EXECUTION_CONTEXT",
         }}
 
     RETURN_TYPES = ("MODEL", "CLIP", "VAE")
@@ -291,7 +298,7 @@ class SD35Loader(BaseModelLoader):
     FUNCTION = "main"
     CATEGORY = "RES4LYF/loaders"
     
-    def main(self, model_name, weight_dtype, clip_name1, clip_name2_opt, clip_name3_opt, vae_name):
+    def main(self, model_name, weight_dtype, clip_name1, clip_name2_opt, clip_name3_opt, vae_name, exec_context: execution_context.ExecutionContext):
         model_options = self.process_weight_dtype(weight_dtype)
         
         torch.manual_seed(42)
@@ -302,37 +309,39 @@ class SD35Loader(BaseModelLoader):
 
         output_vae = vae_name == ".use_ckpt_vae"
         output_clip = clip_name1 == ".use_ckpt_clip"
-        ckpt_out = self.load_checkpoint(model_name, output_vae, output_clip, model_options)
+        ckpt_out = self.load_checkpoint(model_name, output_vae, output_clip, model_options, exec_context=exec_context)
 
         if clip_name1 == ".use_ckpt_clip":
             if ckpt_out[1] is None:
                 raise ValueError("Model does not have a clip")
             clip = ckpt_out[1]
         else:
-            clip_paths = [folder_paths.get_full_path_or_raise("text_encoders", clip_name1)]
+            clip_paths = [folder_paths.get_full_path_or_raise(exec_context, "text_encoders", clip_name1)]
             for clip_name in [clip_name2_opt, clip_name3_opt]:
                 if clip_name != ".none":
-                    clip_paths.append(folder_paths.get_full_path_or_raise("text_encoders", clip_name))
+                    clip_paths.append(folder_paths.get_full_path_or_raise(exec_context, "text_encoders", clip_name))
             clip = comfy.sd.load_clip(clip_paths,
-                                    embedding_directory=folder_paths.get_folder_paths("embeddings"),
+                                    embedding_directory=folder_paths.get_folder_paths(exec_context, "embeddings"),
                                     clip_type=comfy.sd.CLIPType.SD3)
 
-        vae = self.load_vae(vae_name, ckpt_out)
+        vae = self.load_vae(vae_name, ckpt_out, exec_context=exec_context)
 
         return (ckpt_out[0], clip, vae)
     
 class RES4LYFModelLoader(BaseModelLoader):
     @classmethod
-    def INPUT_TYPES(s):
+    def INPUT_TYPES(s, exec_context: execution_context.ExecutionContext):
         return {"required": {
-            "model_name":     (s.get_model_files(),),
+            "model_name":     (s.get_model_files(exec_context),),
             "weight_dtype":   (s.get_weight_options(),),
-            "clip_name1_opt": ([".none"] + s.get_clip_options(),),
-            "clip_name2_opt": ([".none"] + folder_paths.get_filename_list("text_encoders"),),
-            "clip_name3_opt": ([".none"] + folder_paths.get_filename_list("text_encoders"),),
-            "clip_name4_opt": ([".none"] + folder_paths.get_filename_list("text_encoders"),),
+            "clip_name1_opt": ([".none"] + s.get_clip_options(exec_context),),
+            "clip_name2_opt": ([".none"] + folder_paths.get_filename_list(exec_context, "text_encoders"),),
+            "clip_name3_opt": ([".none"] + folder_paths.get_filename_list(exec_context, "text_encoders"),),
+            "clip_name4_opt": ([".none"] + folder_paths.get_filename_list(exec_context, "text_encoders"),),
             "clip_type":      ([".auto"] + clip_types,),
-            "vae_name":       ([".none", ".use_ckpt_vae"] + folder_paths.get_filename_list("vae") + ["taesd", "taesdxl", "taesd3", "taef1"],),
+            "vae_name":       ([".none", ".use_ckpt_vae"] + folder_paths.get_filename_list(exec_context, "vae") + ["taesd", "taesdxl", "taesd3", "taef1"],),
+        }, "hidden": {
+            "exec_context": "EXECUTION_CONTEXT",
         }}
 
     RETURN_TYPES = ("MODEL", "CLIP", "VAE")
@@ -340,7 +349,7 @@ class RES4LYFModelLoader(BaseModelLoader):
     FUNCTION = "main"
     CATEGORY = "RES4LYF/loaders"
     
-    def main(self, model_name, weight_dtype, clip_name1_opt, clip_name2_opt, clip_name3_opt, clip_name4_opt, clip_type, vae_name):
+    def main(self, model_name, weight_dtype, clip_name1_opt, clip_name2_opt, clip_name3_opt, clip_name4_opt, clip_type, vae_name, exec_context: execution_context.ExecutionContext):
         model_options = self.process_weight_dtype(weight_dtype)
         
         torch.manual_seed(42)
@@ -351,7 +360,7 @@ class RES4LYFModelLoader(BaseModelLoader):
 
         output_vae = vae_name == ".use_ckpt_vae"
         output_clip = clip_name1_opt == ".use_ckpt_clip"
-        ckpt_out = self.load_checkpoint(model_name, output_vae, output_clip, model_options)
+        ckpt_out = self.load_checkpoint(model_name, output_vae, output_clip, model_options, exec_context=exec_context)
 
         if clip_name1_opt == ".use_ckpt_clip":
             if ckpt_out[1] is None:
@@ -360,19 +369,19 @@ class RES4LYFModelLoader(BaseModelLoader):
         elif clip_name1_opt == ".none":
             clip = None
         else:
-            clip_paths = [folder_paths.get_full_path_or_raise("text_encoders", clip_name1_opt)]
+            clip_paths = [folder_paths.get_full_path_or_raise(exec_context, "text_encoders", clip_name1_opt)]
             for clip_name in [clip_name2_opt, clip_name3_opt, clip_name4_opt]:
                 if clip_name != ".none":
-                    clip_paths.append(folder_paths.get_full_path_or_raise("text_encoders", clip_name))
+                    clip_paths.append(folder_paths.get_full_path_or_raise(exec_context, "text_encoders", clip_name))
             if "auto" in clip_type and ckpt_out[0].model is not None:
                 sdCLIPType = getattr(comfy.sd.CLIPType, self.guess_clip_type(ckpt_out[0].model), comfy.sd.CLIPType.STABLE_DIFFUSION)
             else:
                 sdCLIPType = getattr(comfy.sd.CLIPType, clip_type.upper(), comfy.sd.CLIPType.STABLE_DIFFUSION)
             clip = comfy.sd.load_clip(clip_paths,
-                                    embedding_directory=folder_paths.get_folder_paths("embeddings"),
+                                    embedding_directory=folder_paths.get_folder_paths(exec_context, "embeddings"),
                                     clip_type=sdCLIPType)
 
-        vae = self.load_vae(vae_name, ckpt_out)
+        vae = self.load_vae(vae_name, ckpt_out, exec_context=exec_context)
 
         return (ckpt_out[0], clip, vae)
 
@@ -381,14 +390,16 @@ import torch.nn as nn
 
 class LayerPatcher:
     @classmethod
-    def INPUT_TYPES(s):
+    def INPUT_TYPES(s, exec_context: execution_context.ExecutionContext):
         return {"required": {
             "model":       ("MODEL",),
-            "embedder":    (s.get_model_patches(),),
-            "gates":       (s.get_model_patches(),),
-            "last_layer":  (s.get_model_patches(),),
+            "embedder":    (s.get_model_patches(exec_context),),
+            "gates":       (s.get_model_patches(exec_context),),
+            "last_layer":  (s.get_model_patches(exec_context),),
             "dtype":       (["bfloat16", "float16", "float32", "float64"],  {"default": "float64"}),
             #"retrojector": (s.get_model_patches(),),
+        }, "hidden": {
+            "exec_context": "EXECUTION_CONTEXT",
         }}
 
     RETURN_TYPES = ("MODEL",)
@@ -397,18 +408,18 @@ class LayerPatcher:
     CATEGORY = "RES4LYF/patchers"
     
     @staticmethod
-    def get_model_patches():
-        return [f for f in folder_paths.get_filename_list("diffusion_models") if f.endswith((".safetensors", ".sft"))]
+    def get_model_patches(exec_context: execution_context.ExecutionContext):
+        return [f for f in folder_paths.get_filename_list(exec_context, "diffusion_models") if f.endswith((".safetensors", ".sft"))]
     
-    def main(self, model, embedder, gates, last_layer, retrojector=None, dtype="float64"):
+    def main(self, model, embedder, gates, last_layer, retrojector=None, dtype="float64", exec_context: execution_context.ExecutionContext=None):
         
         dtype = getattr(torch, dtype)
         
-        embedder    = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("diffusion_models", embedder))
-        last_layer  = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("diffusion_models", last_layer))
-        #retrojector = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("diffusion_models", retrojector))
+        embedder    = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise(exec_context, "diffusion_models", embedder))
+        last_layer  = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise(exec_context, "diffusion_models", last_layer))
+        #retrojector = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise(exec_context, "diffusion_models", retrojector))
         
-        gates  = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise("diffusion_models", gates))
+        gates  = comfy.utils.load_torch_file(folder_paths.get_full_path_or_raise(exec_context, "diffusion_models", gates))
         m = model.model.diffusion_model
         
         if embedder:

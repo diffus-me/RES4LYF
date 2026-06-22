@@ -224,7 +224,7 @@ NODE_CLASS_MAPPINGS = {
     "FluxOrthoCFGPatcher"                 : models.FluxOrthoCFGPatcher,
 
     
-    "UNetSave"                            : models.UNetSave,
+    # "UNetSave"                            : models.UNetSave,
 
 
 

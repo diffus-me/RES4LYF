@@ -34,10 +34,10 @@ from .images                     import image_resize
 from .res4lyf                    import RESplain
 
 
+import execution_context
 
 class SaveImage:
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
         self.type = "output"
         self.prefix_append = ""
         self.compress_level = 4
@@ -50,7 +50,7 @@ class SaveImage:
                 "filename_prefix": ("STRING", {"default": "ComfyUI", "tooltip": "The prefix for the file to save. This may include formatting information such as %date:yyyy-MM-dd% or %Empty Latent Image.width% to include values from nodes."})
             },
             "hidden": {
-                "prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"
+                "prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "exec_context": "EXECUTION_CONTEXT",
             },
         }
 
@@ -66,11 +66,13 @@ class SaveImage:
                     images,
                     filename_prefix = "ComfyUI",
                     prompt          = None,
-                    extra_pnginfo   = None
+                    extra_pnginfo   = None,
+                    exec_context: execution_context.ExecutionContext = None,
                     ):
-        
+
+        output_dir = folder_paths.get_output_directory(user_hash=exec_context.user_hash)
         filename_prefix += self.prefix_append
-        full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(filename_prefix, self.output_dir, images[0].shape[1], images[0].shape[0])
+        full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(filename_prefix, output_dir, images[0].shape[1], images[0].shape[0])
         results = list()
         for (batch_number, image) in enumerate(images):
             i = 255. * image.cpu().numpy()
@@ -101,7 +103,6 @@ class SaveImage:
 # adapted from https://github.com/Extraltodeus/sigmas_tools_and_the_golden_scheduler
 class SigmasPreview(SaveImage):
     def __init__(self):
-        self.output_dir = folder_paths.get_temp_directory()
         self.type = "temp"
         self.prefix_append = "_temp_" + ''.join(random.choice("abcdefghijklmnopqrstupvxyz1234567890") for x in range(5))
         self.compress_level = 4
@@ -114,6 +115,9 @@ class SigmasPreview(SaveImage):
                 "print_as_list" : ("BOOLEAN", {"default": False}),
                 "line_color":     ("STRING", {"default": "blue"}),
             },
+            "hidden": {
+                "exec_context": "EXECUTION_CONTEXT",
+            }
         }
 
     RETURN_TYPES = ("IMAGE",)
@@ -139,7 +143,7 @@ class SigmasPreview(SaveImage):
         plt.close()
         return image
 
-    def sigmas_preview(self, sigmas, print_as_list, line_color):
+    def sigmas_preview(self, sigmas, print_as_list, line_color, exec_context: execution_context.ExecutionContext):
         
         if print_as_list:
             # Convert to list with 4 decimal places
@@ -190,7 +194,7 @@ class SigmasPreview(SaveImage):
         tensor_image = torch.from_numpy(numpy_image)
         tensor_image = tensor_image.unsqueeze(0)
         images_tensor = torch.cat([tensor_image], 0)
-        output = self.save_images(images_tensor, "SigmasPreview")
+        output = self.save_images(images_tensor, "SigmasPreview", exec_context=exec_context)
         output["result"] = (images_tensor,)
 
         return output
@@ -699,7 +703,6 @@ class LatentUpscaleWithVAE:
 
 class SigmasSchedulePreview(SaveImage):
     def __init__(self):
-        self.output_dir = folder_paths.get_temp_directory()
         self.type = "temp"
         self.prefix_append = "_temp_" + ''.join(random.choice("abcdefghijklmnopqrstupvxyz1234567890") for x in range(5))
         self.compress_level = 4
@@ -722,6 +725,9 @@ class SigmasSchedulePreview(SaveImage):
             "optional": {
                 "sigmas":      ("SIGMAS",),
             },
+            "hidden": {
+                "exec_context": "EXECUTION_CONTEXT",
+            }
         }
 
     FUNCTION = "plot_schedule"
@@ -771,7 +777,7 @@ class SigmasSchedulePreview(SaveImage):
         return image
 
 
-    def plot_schedule(self, model, noise_mode, eta, s_noise, denoise, denoise_alt, scheduler, steps, plot_min, plot_max, sigmas=None):
+    def plot_schedule(self, model, noise_mode, eta, s_noise, denoise, denoise_alt, scheduler, steps, plot_min, plot_max, sigmas=None, exec_context: execution_context.ExecutionContext=None):
         sigma_vals               = []
         sigma_next_vals          = []
         sigma_down_vals          = []
@@ -888,6 +894,6 @@ class SigmasSchedulePreview(SaveImage):
         tensor_image  = tensor_image.unsqueeze(0)
         images_tensor = torch.cat([tensor_image], 0)
 
-        return self.save_images(images_tensor, "SigmasSchedulePreview")
+        return self.save_images(images_tensor, "SigmasSchedulePreview", exec_context=exec_context)
     
     

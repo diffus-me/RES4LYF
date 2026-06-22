@@ -69,6 +69,8 @@ from .helper import parse_range_string
 
 from comfy.model_sampling import *
 
+import execution_context
+
 class PRED:
     TYPE_VP    = {CONST}
     TYPE_VE    = {EPS}
@@ -1254,7 +1256,7 @@ class ModelSamplingAdvancedResolution:
 # Code adapted from https://github.com/comfyanonymous/ComfyUI/
 class UNetSave:
     def __init__(self):
-        self.output_dir = folder_paths.get_output_directory()
+        pass
 
     @classmethod
     def INPUT_TYPES(s):
@@ -1264,7 +1266,7 @@ class UNetSave:
                 "filename_prefix": ("STRING", {"default": "models/ComfyUI"}),
                 },
             "hidden": {
-                "prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"
+                "prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO", "exec_context": "EXECUTION_CONTEXT",
                 },
             }
         
@@ -1275,13 +1277,14 @@ class UNetSave:
     CATEGORY = "RES4LYF/model_merging"
     DESCRIPTION = "Save a .safetensors containing only the model data."
 
-    def save(self, model, filename_prefix, prompt=None, extra_pnginfo=None):
+    def save(self, model, filename_prefix, prompt=None, extra_pnginfo=None, exec_context: execution_context.ExecutionContext=None):
+        output_dir = folder_paths.get_output_directory(exec_context.user_hash)
         save_checkpoint(
             model, 
             clip            = None,
             vae             = None,
             filename_prefix = filename_prefix,
-            output_dir      = self.output_dir,
+            output_dir      = output_dir,
             prompt          = prompt,
             extra_pnginfo   = extra_pnginfo,
             )

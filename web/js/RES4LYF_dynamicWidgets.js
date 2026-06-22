@@ -50,7 +50,7 @@ function debugLog(...args) {
         
         // Attempt to post the log text to the Python backend
         const logText = args.join(' ');
-        fetch('/reslyf/log', {
+        fetch('reslyf/log', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
@@ -117,7 +117,7 @@ app.registerExtension({
                 debugLog(`Top ClownDog ${value ? "enabled" : "disabled"}`);
                 
                 // Send to backend
-                fetch('/reslyf/settings', {
+                fetch('reslyf/settings', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -146,7 +146,7 @@ app.registerExtension({
                 debugLog(`Debug logging ${value ? "enabled" : "disabled"}`);
                 
                 // Send to backend
-                fetch('/reslyf/settings', {
+                fetch('reslyf/settings', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -175,7 +175,7 @@ app.registerExtension({
                 resDebugLog(`Display Category ${value ? "enabled" : "disabled"}`);
                 
                 // Send to backend
-                fetch('/reslyf/settings', {
+                fetch('reslyf/settings', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
